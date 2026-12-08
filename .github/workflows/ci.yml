@@ -13,6 +13,8 @@ jobs:
     backend:
         name: Backend build and migrations
         runs-on: ubuntu-latest
+        env:
+            ConnectionStrings__DispatchDb: "Host=127.0.0.1;Port=5432;Database=dispatch_ci;Username=dispatch_ci;Password=dispatch_ci"
 
         services:
             postgres:
@@ -42,9 +44,26 @@ jobs:
             - run: dotnet build backend --configuration Release
 
             - name: Apply database migrations
-              env:
-                  ConnectionStrings__DispatchDb: "Host=127.0.0.1;Port=5432;Database=dispatch_ci;Username=dispatch_ci;Password=dispatch_ci"
               run: dotnet ef database update --project backend --configuration Release --no-build
+
+            - name: Smoke-test the dispatch API
+              run: |
+                  dotnet run --project backend --configuration Release --no-build \
+                    --no-launch-profile -- --urls http://127.0.0.1:5055 > dispatch-api.log 2>&1 &
+                  api_pid=$!
+                  trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+
+                  for attempt in {1..30}; do
+                    if curl -fsS http://127.0.0.1:5055/health > /dev/null 2>&1; then
+                      break
+                    fi
+                    sleep 1
+                  done
+
+                  if ! python3 scripts/smoke_dispatch.py http://127.0.0.1:5055; then
+                    cat dispatch-api.log
+                    exit 1
+                  fi
 
     frontend:
         name: Frontend lint and build
