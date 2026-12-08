@@ -4,6 +4,12 @@ A dispatch dashboard built with React, TypeScript, ASP.NET Core, EF Core, and Po
 
 PostgreSQL enforces the overlap rule. If two jobs compete for the same technician and time slot, one request succeeds and the other receives `409 Conflict`. Different technicians can work during the same time slot.
 
+## Demo
+
+https://github.com/user-attachments/assets/3ff0b684-8279-46ef-9349-cbb7ae69039d
+
+See how the app blocks a double booking, lets the dispatcher assign another technician, and records when work starts and finishes.
+
 ## Run locally
 
 You’ll need the .NET 10 SDK, Docker, and Node.js. The repository pins the Node version in `.nvmrc`. Run the commands below from the repository root.
