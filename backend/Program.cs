@@ -25,7 +25,9 @@ app.MapGet("/api/jobs", async (DispatchDbContext db, CancellationToken cancellat
             job.Status,
             job.TechnicianId,
             job.ScheduledStartUtc,
-            job.ScheduledEndUtc
+            job.ScheduledEndUtc,
+            job.StartedAtUtc,
+            job.CompletedAtUtc
         })
         .ToListAsync(cancellationToken));
 
@@ -44,7 +46,9 @@ app.MapGet("/api/jobs/{id:int}", async Task<IResult> (
             job.Status,
             job.TechnicianId,
             job.ScheduledStartUtc,
-            job.ScheduledEndUtc
+            job.ScheduledEndUtc,
+            job.StartedAtUtc,
+            job.CompletedAtUtc
         })
         .SingleOrDefaultAsync(cancellationToken);
 
@@ -161,6 +165,60 @@ app.MapPost("/api/jobs/{id:int}/schedule", async Task<IResult> (
     return Results.Conflict(new { message = "This job is already scheduled." });
 });
 
+app.MapPatch("/api/jobs/{id:int}/status", async Task<IResult> (
+    int id,
+    UpdateJobStatusRequest request,
+    DispatchDbContext db,
+    CancellationToken cancellationToken) =>
+{
+    var requiredStatus = request.Status switch
+    {
+        "In Progress" => "Scheduled",
+        "Completed" => "In Progress",
+        _ => null
+    };
+
+    if (requiredStatus is null)
+    {
+        return Results.BadRequest(new
+        {
+            message = "Status must be In Progress or Completed."
+        });
+    }
+
+    var now = DateTime.UtcNow;
+
+    var updated = await db.Jobs
+        .Where(job =>
+            job.Id == id &&
+            job.TechnicianId != null &&
+            job.Status == requiredStatus)
+        .ExecuteUpdateAsync(setters => setters
+            .SetProperty(job => job.Status, request.Status!)
+            .SetProperty(
+                job => job.StartedAtUtc,
+                job => request.Status == "In Progress" ? now : job.StartedAtUtc)
+            .SetProperty(
+                job => job.CompletedAtUtc,
+                job => request.Status == "Completed" ? now : job.CompletedAtUtc),
+            cancellationToken);
+
+    if (updated == 1)
+    {
+        return Results.NoContent();
+    }
+
+    if (!await db.Jobs.AnyAsync(job => job.Id == id, cancellationToken))
+    {
+        return Results.NotFound();
+    }
+
+    return Results.Conflict(new
+    {
+        message = $"A booked job must be {requiredStatus} before it can move to {request.Status}."
+    });
+});
+
 app.Run();
 
 public sealed record CreateJobRequest(string? Title, string? Site);
@@ -169,3 +227,5 @@ public sealed record ScheduleJobRequest(
     int? TechnicianId,
     DateTime? StartUtc,
     DateTime? EndUtc);
+
+public sealed record UpdateJobStatusRequest(string? Status);

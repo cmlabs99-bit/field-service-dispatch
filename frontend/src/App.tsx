@@ -24,6 +24,8 @@ const bookingTimeFormat = new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
 });
 
+type NextJobStatus = "In Progress" | "Completed";
+
 export default function App() {
     const [list, setList] = useState<JobListState>({ status: "loading" });
     const [saving, setSaving] = useState(false);
@@ -32,6 +34,9 @@ export default function App() {
     const [technicians, setTechnicians] = useState<Technician[] | null>(null);
     const [loadError, setLoadError] = useState("");
     const [technicianFilter, setTechnicianFilter] = useState("");
+    const [updatingJobId, setUpdatingJobId] = useState<number | null>(null);
+    const [statusError, setStatusError] = useState("");
+    const [statusMessage, setStatusMessage] = useState("");
 
     useEffect(() => {
         const controller = new AbortController();
@@ -165,6 +170,51 @@ export default function App() {
               )
         : jobs;
 
+    async function updateJobStatus(jobId: number, status: NextJobStatus) {
+        if (updatingJobId !== null) return;
+
+        setUpdatingJobId(jobId);
+        setStatusError("");
+        setStatusMessage("");
+
+        try {
+            const response = await fetch(`/api/jobs/${jobId}/status`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status }),
+            });
+
+            if (response.status !== 204) {
+                const problem: { message?: string } = await response
+                    .json()
+                    .catch(() => ({}));
+                setStatusError(
+                    problem.message ??
+                        "Could not update the job. Refresh and try again.",
+                );
+                return;
+            }
+
+            setList((current) => {
+                if (current.status !== "ready") return current;
+
+                return {
+                    ...current,
+                    jobs: current.jobs.map((job) =>
+                        job.id === jobId ? { ...job, status } : job,
+                    ),
+                };
+            });
+            setStatusMessage(`Job #${jobId} is now ${status.toLowerCase()}.`);
+        } catch {
+            setStatusError(
+                "Could not confirm the update. Refresh the job list before retrying.",
+            );
+        } finally {
+            setUpdatingJobId(null);
+        }
+    }
+
     return (
         <main>
             <h1>Field Service Dispatch</h1>
@@ -245,6 +295,9 @@ export default function App() {
                             </select>
                         </label>
 
+                        {statusError && <p role="alert">{statusError}</p>}
+                        <p role="status">{statusMessage}</p>
+
                         {visibleJobs.length === 0 ? (
                             <p>
                                 {technicianFilter
@@ -272,7 +325,57 @@ export default function App() {
                                             <tr key={job.id}>
                                                 <th scope="row">{job.title}</th>
                                                 <td>{job.site}</td>
-                                                <td>{job.status}</td>
+                                                <td>
+                                                    <div>{job.status}</div>
+
+                                                    {typeof job.technicianId ===
+                                                        "number" &&
+                                                        job.status ===
+                                                            "Scheduled" && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    updatingJobId !==
+                                                                    null
+                                                                }
+                                                                onClick={() =>
+                                                                    void updateJobStatus(
+                                                                        job.id,
+                                                                        "In Progress",
+                                                                    )
+                                                                }
+                                                            >
+                                                                {updatingJobId ===
+                                                                job.id
+                                                                    ? "Updating…"
+                                                                    : "Start job"}
+                                                            </button>
+                                                        )}
+
+                                                    {typeof job.technicianId ===
+                                                        "number" &&
+                                                        job.status ===
+                                                            "In Progress" && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    updatingJobId !==
+                                                                    null
+                                                                }
+                                                                onClick={() =>
+                                                                    void updateJobStatus(
+                                                                        job.id,
+                                                                        "Completed",
+                                                                    )
+                                                                }
+                                                            >
+                                                                {updatingJobId ===
+                                                                job.id
+                                                                    ? "Updating…"
+                                                                    : "Complete job"}
+                                                            </button>
+                                                        )}
+                                                </td>
                                                 <td>
                                                     {job.technicianId != null &&
                                                     job.scheduledStartUtc &&

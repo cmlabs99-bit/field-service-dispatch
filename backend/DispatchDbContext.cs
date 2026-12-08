@@ -64,6 +64,9 @@ public sealed class ServiceJob
     public int? TechnicianId { get; set; }
     public DateTime? ScheduledStartUtc { get; set; }
     public DateTime? ScheduledEndUtc { get; set; }
+
+    public DateTime? StartedAtUtc { get; set; }
+    public DateTime? CompletedAtUtc { get; set; }
 }
 
 
