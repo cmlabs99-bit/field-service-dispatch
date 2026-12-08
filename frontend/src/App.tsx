@@ -11,6 +11,8 @@ type Job = {
     technicianId?: number | null;
     scheduledStartUtc?: string | null;
     scheduledEndUtc?: string | null;
+    startedAtUtc?: string | null;
+    completedAtUtc?: string | null;
 };
 
 type JobListState =
@@ -195,17 +197,32 @@ export default function App() {
                 return;
             }
 
+            const savedJob = await fetch(`/api/jobs/${jobId}`, {
+                cache: "no-store",
+            })
+                .then(async (response): Promise<Job | null> => {
+                    if (!response.ok) return null;
+                    return response.json();
+                })
+                .catch(() => null);
+
             setList((current) => {
                 if (current.status !== "ready") return current;
 
                 return {
                     ...current,
                     jobs: current.jobs.map((job) =>
-                        job.id === jobId ? { ...job, status } : job,
+                        job.id === jobId
+                            ? (savedJob ?? { ...job, status })
+                            : job,
                     ),
                 };
             });
-            setStatusMessage(`Job #${jobId} is now ${status.toLowerCase()}.`);
+            setStatusMessage(
+                savedJob
+                    ? `Job #${jobId} is now ${savedJob.status.toLowerCase()}.`
+                    : `Job #${jobId} was updated. Refresh to see its latest timestamps.`,
+            );
         } catch {
             setStatusError(
                 "Could not confirm the update. Refresh the job list before retrying.",
@@ -327,6 +344,33 @@ export default function App() {
                                                 <td>{job.site}</td>
                                                 <td>
                                                     <div>{job.status}</div>
+
+                                                    {job.startedAtUtc && (
+                                                        <div>
+                                                            <small>
+                                                                Started{" "}
+                                                                {bookingTimeFormat.format(
+                                                                    new Date(
+                                                                        job.startedAtUtc,
+                                                                    ),
+                                                                )}{" "}
+                                                                UTC
+                                                            </small>
+                                                        </div>
+                                                    )}
+                                                    {job.completedAtUtc && (
+                                                        <div>
+                                                            <small>
+                                                                Finished{" "}
+                                                                {bookingTimeFormat.format(
+                                                                    new Date(
+                                                                        job.completedAtUtc,
+                                                                    ),
+                                                                )}{" "}
+                                                                UTC
+                                                            </small>
+                                                        </div>
+                                                    )}
 
                                                     {typeof job.technicianId ===
                                                         "number" &&
